@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LinkCheck — Is this link safe?</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #070E20;
+    --surface: rgba(255,255,255,0.04);
+    --border: rgba(255,255,255,0.08);
+    --teal: #00D4A8;
+    --teal-dim: rgba(0,212,168,0.12);
+    --red: #FF4560;
+    --red-dim: rgba(255,69,96,0.12);
+    --green: #00C96A;
+    --green-dim: rgba(0,201,106,0.1);
+    --amber: #FFB400;
+    --amber-dim: rgba(255,180,0,0.1);
+    --text: #E8F0FF;
+    --muted: rgba(232,240,255,0.4);
+    --font: 'DM Sans', sans-serif;
+    --mono: 'DM Mono', monospace;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #F2F5FB;
+      --surface: rgba(0,0,0,0.04);
+      --border: rgba(0,0,0,0.09);
+      --text: #101828;
+      --muted: rgba(16,24,40,0.45);
+      --teal-dim: rgba(0,150,120,0.09);
+      --red-dim: rgba(200,30,50,0.09);
+      --green-dim: rgba(0,140,80,0.09);
+      --amber-dim: rgba(180,120,0,0.09);
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 16px 60px;
+  }
+
+  header {
+    width: 100%;
+    max-width: 680px;
+    padding: 40px 0 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-mark {
+    width: 32px;
+    height: 32px;
+    background: var(--teal);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .logo-mark svg { width: 18px; height: 18px; }
+
+  .logo-text {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    color: var(--text);
+  }
+
+  .logo-text span { color: var(--teal); }
+
+  .hero {
+    width: 100%;
+    max-width: 680px;
+    margin-top: 60px;
+  }
+
+  .hero-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--teal);
+    letter-spacing: 0.4px;
+    margin-bottom: 14px;
+  }
+
+  h1 {
+    font-size: clamp(28px, 5vw, 42px);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.8px;
+    color: var(--text);
+    margin-bottom: 10px;
+  }
+
+  .sub {
+    font-size: 15px;
+    color: var(--muted);
+    line-height: 1.6;
+    max-width: 480px;
+    margin-bottom: 36px;
+  }
+
+  .input-wrap {
+    display: flex;
+    gap: 0;
+    border-radius: 14px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .input-wrap:focus-within {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgba(0,212,168,0.1);
+  }
+
+  .url-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    padding: 16px 18px;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    color: var(--text);
+    min-width: 0;
+  }
+
+  .url-input::placeholder { color: var(--muted); }
+
+  .check-btn {
+    background: var(--teal);
+    border: none;
+    color: #070E20;
+    font-family: var(--font);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 0 22px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 0.15s;
+    flex-shrink: 0;
+  }
+
+  .check-btn:hover { opacity: 0.88; }
+  .check-btn:active { opacity: 0.75; }
+
+  /* ---- RESULTS ---- */
+  .results {
+    width: 100%;
+    max-width: 680px;
+    margin-top: 36px;
+    display: none;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .results.visible { display: flex; }
+
+  .result-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .scanned-url {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 400px;
+  }
+
+  .scan-time {
+    font-size: 12px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  /* Verdict bar */
+  .verdict {
+    border-radius: 14px;
+    padding: 20px 22px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    border: 1.5px solid transparent;
+  }
+
+  .verdict.safe    { background: var(--green-dim);  border-color: rgba(0,201,106,0.2); }
+  .verdict.danger  { background: var(--red-dim);    border-color: rgba(255,69,96,0.2); }
+  .verdict.warning { background: var(--amber-dim);  border-color: rgba(255,180,0,0.2); }
+
+  .verdict-icon { font-size: 28px; flex-shrink: 0; }
+
+  .verdict-text .title {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+  }
+
+  .verdict.safe    .title { color: var(--green); }
+  .verdict.danger  .title { color: var(--red);   }
+  .verdict.warning .title { color: var(--amber); }
+
+  .verdict-text .desc {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 3px;
+    line-height: 1.5;
+  }
+
+  /* Detail cards */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  @media (max-width: 520px) {
+    .cards { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .card-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+
+  .card-value {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.4px;
+    color: var(--text);
+  }
+
+  .card-sub {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    flex-shrink: 0;
+  }
+
+  .dot.green  { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .dot.red    { background: var(--red);   box-shadow: 0 0 6px var(--red);   }
+  .dot.amber  { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+
+  /* Checks list */
+  .checks {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .checks-title {
+    padding: 13px 18px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .check-row {
+    display: flex;
+    align-items: center;
+    padding: 13px 18px;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13.5px;
+  }
+
+  .check-row:last-child { border-bottom: none; }
+
+  .check-icon { width: 20px; flex-shrink: 0; text-align: center; font-size: 15px; }
+
+  .check-name { flex: 1; color: var(--text); }
+
+  .check-result {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 20px;
+  }
+
+  .check-result.pass   { background: var(--green-dim);  color: var(--green); }
+  .check-result.fail   { background: var(--red-dim);    color: var(--red);   }
+  .check-result.warn   { background: var(--amber-dim);  color: var(--amber); }
+  .check-result.info   { background: var(--teal-dim);   color: var(--teal);  }
+
+  /* Scanning animation */
+  .scanning {
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 680px;
+    margin-top: 36px;
+  }
+
+  .scanning.visible { display: flex; }
+
+  .scan-line {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 13.5px;
+    color: var(--muted);
+    opacity: 0;
+    transform: translateY(8px);
+    animation: fadeup 0.3s forwards;
+  }
+
+  .scan-line:nth-child(1) { animation-delay: 0.05s; }
+  .scan-line:nth-child(2) { animation-delay: 0.35s; }
+  .scan-line:nth-child(3) { animation-delay: 0.65s; }
+  .scan-line:nth-child(4) { animation-delay: 0.95s; }
+
+  @keyframes fadeup {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--teal);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .scan-done-icon { color: var(--teal); font-size: 16px; flex-shrink: 0; }
+
+  footer {
+    margin-top: 60px;
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  /* sample links */
+  .samples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  .sample-chip {
+    font-size: 12px;
+    font-family: var(--mono);
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+    background: var(--surface);
+  }
+
+  .sample-chip:hover {
+    border-color: var(--teal);
+    color: var(--teal);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-mark">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#070E20" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+    </svg>
+  </div>
+  <span class="logo-text">Link<span>Check</span></span>
+</header>
+
+<div class="hero">
+  <div class="hero-label">Free link scanner</div>
+  <h1>Is this link safe<br>to open?</h1>
+  <p class="sub">Paste any link below. We'll check if it's working, when the domain was created, and whether it's been flagged as a scam.</p>
+
+  <div class="input-wrap">
+    <input
+      class="url-input"
+      id="urlInput"
+      type="text"
+      placeholder="https://some-suspicious-link.com"
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <button class="check-btn" onclick="runCheck()">Check link →</button>
+  </div>
+
+  <div class="samples">
+    <span class="sample-chip" onclick="loadSample('safe')">google.com</span>
+    <span class="sample-chip" onclick="loadSample('scam')">free-airtime-ng-win.xyz</span>
+    <span class="sample-chip" onclick="loadSample('warn')">new-bank-portal.net</span>
+  </div>
+</div>
+
+<!-- Scanning state -->
+<div class="scanning" id="scanning">
+  <div class="scan-line" id="s1">
+    <div class="spinner" id="sp1"></div>
+    <span>Checking if the link is reachable…</span>
+  </div>
+  <div class="scan-line" id="s2">
+    <div class="spinner" id="sp2"></div>
+    <span>Looking up domain registration date…</span>
+  </div>
+  <div class="scan-line" id="s3">
+    <div class="spinner" id="sp3"></div>
+    <span>Scanning against scam databases…</span>
+  </div>
+  <div class="scan-line" id="s4">
+    <div class="spinner" id="sp4"></div>
+    <span>Checking SSL certificate…</span>
+  </div>
+</div>
+
+<!-- Results -->
+<div class="results" id="results">
+
+  <div class="result-header">
+    <span class="scanned-url" id="scannedUrl"></span>
+    <span class="scan-time" id="scanTime"></span>
+  </div>
+
+  <!-- Verdict -->
+  <div class="verdict" id="verdict">
+    <div class="verdict-icon" id="verdictIcon"></div>
+    <div class="verdict-text">
+      <div class="title" id="verdictTitle"></div>
+      <div class="desc" id="verdictDesc"></div>
+    </div>
+  </div>
+
+  <!-- 3 stat cards -->
+  <div class="cards">
+    <div class="card">
+      <div class="card-label">Link Status</div>
+      <div class="card-value" id="cardStatus"></div>
+      <div class="card-sub" id="cardStatusSub"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Domain Age</div>
+      <div class="card-value" id="cardAge"></div>
+      <div class="card-sub" id="cardAgeSub"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Trust Score</div>
+      <div class="card-value" id="cardScore"></div>
+      <div class="card-sub" id="cardScoreSub"></div>
+    </div>
+  </div>
+
+  <!-- Individual checks -->
+  <div class="checks">
+    <div class="checks-title">Detailed checks</div>
+    <div id="checksList"></div>
+  </div>
+
+</div>
+
+<footer>LinkCheck · Prototype by Victoro  · Results are illustrative</footer>
+
+<script>
+  const SCENARIOS = {
+    safe: {
+      url: 'https://google.com',
+      verdict: 'safe',
+      verdictIcon: '✅',
+      verdictTitle: 'This link looks safe',
+      verdictDesc: 'No threats detected. The domain is well-established and trusted globally.',
+      status: 'Online', statusSub: 'Responded in 87ms',
+      age: '25 yrs', ageSub: 'Registered Sept 1997',
+      score: '98 / 100', scoreSub: 'High trust',
+      checks: [
+        { icon: '🌐', name: 'Link is reachable', result: 'pass', label: 'Online' },
+        { icon: '🔒', name: 'SSL certificate is valid', result: 'pass', label: 'Secure' },
+        { icon: '📅', name: 'Domain age — over 2 years', result: 'pass', label: 'Established' },
+        { icon: '🛡️', name: 'Google Safe Browsing check', result: 'pass', label: 'Clean' },
+        { icon: '🗂️', name: 'Found in scam databases', result: 'pass', label: 'Not listed' },
+        { icon: '🔗', name: 'Redirects to suspicious domain', result: 'pass', label: 'None found' },
+      ]
+    },
+    scam: {
+      url: 'https://free-airtime-ng-win.xyz',
+      verdict: 'danger',
+      verdictIcon: '🚨',
+      verdictTitle: 'High risk — likely a scam',
+      verdictDesc: 'Multiple red flags detected. Do not enter any personal information on this site.',
+      status: 'Online', statusSub: 'Responded in 210ms',
+      age: '11 days', ageSub: 'Registered Oct 12, 2026',
+      score: '4 / 100', scoreSub: 'Very low trust',
+      checks: [
+        { icon: '🌐', name: 'Link is reachable', result: 'pass', label: 'Online' },
+        { icon: '🔒', name: 'SSL certificate is valid', result: 'warn', label: 'Self-signed' },
+        { icon: '📅', name: 'Domain age — over 2 years', result: 'fail', label: 'Only 11 days old' },
+        { icon: '🛡️', name: 'Google Safe Browsing check', result: 'fail', label: 'Flagged' },
+        { icon: '🗂️', name: 'Found in scam databases', result: 'fail', label: 'Listed' },
+        { icon: '🔗', name: 'Redirects to suspicious domain', result: 'fail', label: 'Yes — 3 redirects' },
+      ]
+    },
+    warn: {
+      url: 'https://new-bank-portal.net',
+      verdict: 'warning',
+      verdictIcon: '⚠️',
+      verdictTitle: 'Proceed with caution',
+      verdictDesc: 'This domain was created recently. We could not verify its legitimacy. Be careful.',
+      status: 'Online', statusSub: 'Responded in 140ms',
+      age: '3 months', ageSub: 'Registered July 2026',
+      score: '41 / 100', scoreSub: 'Low trust',
+      checks: [
+        { icon: '🌐', name: 'Link is reachable', result: 'pass', label: 'Online' },
+        { icon: '🔒', name: 'SSL certificate is valid', result: 'pass', label: 'Secure' },
+        { icon: '📅', name: 'Domain age — over 2 years', result: 'fail', label: 'Only 3 months old' },
+        { icon: '🛡️', name: 'Google Safe Browsing check', result: 'pass', label: 'Clean' },
+        { icon: '🗂️', name: 'Found in scam databases', result: 'pass', label: 'Not listed' },
+        { icon: '🔗', name: 'Redirects to suspicious domain', result: 'warn', label: 'Soft redirect' },
+      ]
+    }
+  };
+
+  let currentScenario = null;
+
+  function loadSample(type) {
+    const s = SCENARIOS[type];
+    document.getElementById('urlInput').value = s.url;
+    currentScenario = type;
+  }
+
+  function detectScenario(url) {
+    if (url.includes('google') || url.includes('facebook') || url.includes('youtube')) return 'safe';
+    if (url.includes('.xyz') || url.includes('free') || url.includes('win') || url.includes('airtime')) return 'scam';
+    if (url.includes('new-') || url.includes('-portal') || url.includes('-verify')) return 'warn';
+    // Check domain length and hyphens for suspicious signals
+    try {
+      const domain = new URL(url.startsWith('http') ? url : 'https://' + url).hostname;
+      if (domain.split('-').length > 3 || domain.length > 40) return 'warn';
+    } catch(e) {}
+    return Math.random() > 0.5 ? 'warn' : 'safe';
+  }
+
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  async function runCheck() {
+    let url = document.getElementById('urlInput').value.trim();
+    if (!url) return;
+
+    // Resolve which scenario to show
+    const type = currentScenario || detectScenario(url);
+    const s = SCENARIOS[type];
+    currentScenario = null; // reset
+
+    // Hide results, show scanning
+    document.getElementById('results').classList.remove('visible');
+    const scanning = document.getElementById('scanning');
+    scanning.classList.add('visible');
+
+    // Reset all spinners
+    for (let i = 1; i <= 4; i++) {
+      const sl = document.getElementById('s' + i);
+      sl.style.opacity = '0';
+      sl.style.transform = 'translateY(8px)';
+      sl.style.animation = 'none';
+      void sl.offsetWidth;
+      sl.style.animation = '';
+      sl.style.animationDelay = ((i - 1) * 0.3) + 's';
+      const sp = document.getElementById('sp' + i);
+      sp.className = 'spinner';
+      sp.textContent = '';
+    }
+
+    await sleep(400);
+    for (let i = 1; i <= 4; i++) {
+      await sleep(700);
+      const sp = document.getElementById('sp' + i);
+      sp.className = '';
+      sp.textContent = '✓';
+      sp.style.color = 'var(--teal)';
+      sp.style.fontWeight = '700';
+      sp.style.fontSize = '16px';
+    }
+
+    await sleep(400);
+    scanning.classList.remove('visible');
+
+    // Populate results
+    const displayUrl = url.startsWith('http') ? url : 'https://' + url;
+    document.getElementById('scannedUrl').textContent = displayUrl;
+    document.getElementById('scanTime').textContent = 'Scanned just now';
+
+    const v = document.getElementById('verdict');
+    v.className = 'verdict ' + s.verdict;
+    document.getElementById('verdictIcon').textContent = s.verdictIcon;
+    document.getElementById('verdictTitle').textContent = s.verdictTitle;
+    document.getElementById('verdictDesc').textContent = s.verdictDesc;
+
+    document.getElementById('cardStatus').textContent = s.status;
+    document.getElementById('cardStatusSub').textContent = s.statusSub;
+    document.getElementById('cardAge').textContent = s.age;
+    document.getElementById('cardAgeSub').textContent = s.ageSub;
+    document.getElementById('cardScore').textContent = s.score;
+    document.getElementById('cardScoreSub').textContent = s.scoreSub;
+
+    const list = document.getElementById('checksList');
+    list.innerHTML = s.checks.map(c => `
+      <div class="check-row">
+        <div class="check-icon">${c.icon}</div>
+        <div class="check-name">${c.name}</div>
+        <div class="check-result ${c.result}">${c.label}</div>
+      </div>
+    `).join('');
+
+    document.getElementById('results').classList.add('visible');
+  }
+
+  document.getElementById('urlInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') runCheck();
+  });
+</script>
+</body>
+</html>
